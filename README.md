@@ -29,6 +29,91 @@
 
 > **Safety and scope:** The sanitized repository was published and independently cloned from GitHub on 13 November 2026. Git integrity, 230 tracked files, and Gitleaks checks passed. This does **not** certify full restoration on a second PC or complete absence of confidential material. Never back up tokens, private keys, `~/.copilot/config.json`, session history, caches, or authentication state. Only use approved software sources and review employer-confidential content before publishing to a personal repository.
 
+## Current operating model and verification (3 December 2026)
+
+The public repository is `noknok79/vscode_settings`, branch `main`. **HP** is the primary backup/push machine. **Lenovo and future machines** may clone or pull and restore by default. A secondary machine may push only when its unique SSH public key is registered to the GitHub account, that account has repository write permission, **and** local publication authorization is separately granted. GitHub SSH authentication alone is not approval to push. No secondary-machine push scheduler should be enabled by default.
+
+### Do not confuse the historical commits
+
+| Date and evidence | Commit | Meaning |
+|---|---|---|
+| 13 November 2026 restoration edition | `68c5b1bf2e8c6072116de552eab4e51a10c0daef` | Historical recovery checkpoint in the existing README |
+| 19 November 2026 Source Machine backup | `323992d3954a0ad63689e1e56218aa3c0fdf14ac` | Historical GitHub-synchronized checkpoint; nine-file synthetic restore/rollback passed |
+| 3 December 2026 HP local read-only verification | `90b88e6038fa0b74ad8fcc5529a91cfe18a85650` | Clean local `main`; all 216 approved Copilot paths tracked and their Git blob SHA-256 matched the historical repository hashes |
+
+**The December 3 commit is a verified local HP baseline, not a newly verified GitHub remote commit.** Do not silently substitute it for the historical published recovery commits. Before using a release for a new machine, independently verify its remote commit, exact manifest and approved scope.
+
+### December 3 verified restore evidence
+
+- Approved Copilot inventory: **216/216 paths** tracked in local HEAD, no excluded paths in the approved set, no missing files; **216/216 historical repository SHA-256 values** matched committed blobs.
+- Draft manifest: `restore-manifest-8E3-DRAFT.json`, SHA-256 `d6da80274ba4bb4af04f3eb76fcaf2f6d51526d83dec52970492e365c222b463`. Its schema is `{ "files": [{"path": "copilot/...", "sha256": "..."}] }`. It does **not** itself contain the source commit, is not independently authenticated, and has **not** been published.
+- Restore candidate: `restore_vscode_settings_8C2.py` (review-only). The HP preview processed all **216** entries with `{"mode":"preview","files":216,"decision":"NO_GO","git_push":false}`. It did not modify the target.
+- Synthetic restore testing: Phase 8A **7/7**, 8B **5/5**, 8C interruption **3/3**, 8C-2 focused recovery scenario passed, and 8C-3 negative recovery **6/6**. These are not proof of safe unattended production restoration.
+- Recovery limitations: journal authenticity, TOCTOU/symlink races, and interruption during recovery remain unresolved.
+- HP backup/push: read-only detector and default-deny integration passed; local Git rehearsal, stale push rejection, and successful remote-tip reconciliation passed with disposable local repositories. Production copy, commit, push, and scheduler activation are **NO-GO**.
+
+### Safe clone/pull on restore-only machines
+
+A public repository can be cloned without a write-enabled SSH key:
+
+```bash
+git clone https://github.com/noknok79/vscode_settings.git
+cd vscode_settings
+git status --short --branch
+git rev-parse HEAD
+```
+
+For later updates, after checking for local modifications:
+
+```bash
+git pull --ff-only
+```
+
+A pull updates the checkout, **not** active VS Code/Copilot settings. Keep the existing PowerShell `Restore-Copilot.ps1` / `restore.sh` / `restore_files.py` quick start in Sections 1–4 as the **historical launcher workflow**. Its full second-machine runtime restoration has not been verified. Do not silently replace that launcher with the newer experimental Python candidate.
+
+### Optional reviewed preview for the new 216-file manifest (Linux/WSL)
+
+Only after obtaining and independently reviewing the exact manifest and script for the selected checkout:
+
+```bash
+python3 restore_vscode_settings_8C2.py \
+  --repo ./vscode_settings \
+  --target "$HOME/.copilot" \
+  --manifest ./restore-manifest.json
+```
+
+This is **preview only**. The command assumes the script and reviewed manifest are in the current directory and the clone is at `./vscode_settings`. **Do not use `--apply` on live settings.** A matching hash establishes byte consistency, not publisher authenticity or safe runtime behavior.
+
+### Configuration scope and remaining mapping
+
+| Configuration | Repository | Destination / limitation |
+|---|---|---|
+| Copilot agents, hooks, instructions, prompts, skills | `copilot/` | Selected WSL user's `~/.copilot/`; only approved release paths |
+| Windows VS Code Stable settings | `vscode/` mapping needs verification | `%APPDATA%/Code/User/settings.json`; do not assume all profiles are covered |
+| Linux/WSL VS Code settings | Mapping needs verification | `~/.config/Code/User/settings.json` when applicable |
+| VS Code extensions | Separate approved extension manifest | Windows Local and WSL extensions have distinct installation scopes; verify IDs/versions before installing |
+
+Four excluded paths remain outside automated restore: `copilot/skills/docker/.dockerignore`, `copilot/skills/docker/.gitignore`, `copilot/skills/docker/.ifcos_env`, `copilot/skills/kubernetes/references/backup-restore.md`. Never restore private keys, tokens, `~/.copilot/config.json`, sessions, caches, or authentication state.
+
+### Planned automation and release gates
+
+**HP backup:** read-only change detection → exact-byte and public-content clearance → Gitleaks → approved authorization policy → durable original-byte/journal recovery → explicit-path Git staging and staged-byte verification → non-force commit/push → remote reconciliation. The existing SEC-02 executor remains hard-deny; the HP-local reduced-independence model is a proposal, **not** an approved substitute for independent signer trust.
+
+**Other-machine restore:** clone/pull → pin and authenticate selected release → verify reviewed manifest → preview changes → preserve local originals → separately approve replacements → restore and verify → retain rollback evidence. Fully unattended apply is not ready.
+
+**PRODUCTION NO-GO:** No production copying, Git add/commit/push, live restoration, signing/enrollment, protected-state changes or scheduler activation has been authorized by this update. The public README and manifest are not yet published.
+
+### Editorial reconciliation for the existing README
+
+When merging into the actual `README.md`:
+
+1. Keep all historical 13/15/19 November checkpoints and old-history remediation as **historical**; do not delete them.
+2. Label the old “Current recovery checkpoint” at `68c5b1...` and 19 November “Current verified Source Machine backup” at `323992...` as dated, rather than asserting either is the current remote HEAD.
+3. Keep Sections 1–14, especially the original launcher approval prompts, DevSecOps 7.1 toolchain instructions, Technical Writer, six-phase refactoring, maintenance and sign-off checklist.
+4. Cross-link the new preview procedure from Sections 4, 13 and 14; distinguish it from the older PowerShell launcher and avoid promising unattended restoration.
+5. Update Section 11 with separate checkboxes for 216-file local byte verification, manifest review, remote HEAD authentication, Lenovo full restore, and automation GO.
+6. Update the maintenance note to say the December 3 local integrity evidence does not supersede independently verified GitHub publication or second-machine recovery.
+   
 ## 1. Choose your workflow
 
 | Goal | Sections |
