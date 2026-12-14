@@ -1166,3 +1166,10 @@ The Source Machine validation included:
 - Synthetic verification and rollback.
 
 Cross-machine restoration remains unverified until completed on the destination machine.
+
+<!-- vscode_settings:backup:start -->
+Personal workspace snapshot
+- Approved inventory SHA-256: `eeb01f65074d3e0dd15cb215d771ae2b239097e5f3a1b8f05e37594ee5ca3fa1`
+- Scope: owner-supplied personal workspace only
+- Publication authorized: no
+<!-- vscode_settings:backup:end -->
