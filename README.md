@@ -113,7 +113,1172 @@ When merging into the actual `README.md`:
 4. Cross-link the new preview procedure from Sections 4, 13 and 14; distinguish it from the older PowerShell launcher and avoid promising unattended restoration.
 5. Update Section 11 with separate checkboxes for 216-file local byte verification, manifest review, remote HEAD authentication, Lenovo full restore, and automation GO.
 6. Update the maintenance note to say the December 3 local integrity evidence does not supersede independently verified GitHub publication or second-machine recovery.
-   
+
+## Operational quick start
+
+This repository documents two related but distinct workflows:
+
+1. **Private primary-machine maintenance.** The primary machine keeps a private
+   workspace, manifest-based backups, scheduler configuration, private logs,
+   and publication-clearance evidence. Its private orchestrator is not included
+   in a fresh public clone.
+2. **Public repository restoration.** A receiving machine downloads and verifies
+   this public repository, then uses the published `Restore-Copilot.ps1`,
+   `restore.sh`, and `restore_files.py` files after reviewing the target paths.
+
+The primary machine is currently the HP host. Lenovo and future machines are
+restore-oriented receivers until separate write access and publication clearance
+are granted. This is the **Option C** operating model: backup and publication
+authority remain on the primary machine, while other machines clone, verify,
+stage, and restore approved content.
+
+### Verification status (15 December 2026)
+
+**VERIFIED** means operationally observed on the HP primary machine.
+**PARTIAL** means observed with a stated gap. **NOT VERIFIED** means documented
+from the implementation but not executed. **NOT IMPLEMENTED** means the
+automation intentionally does not provide the capability.
+
+| Capability | Status | Evidence or gap |
+|---|---|---|
+| `workflow` detection, validation, Gitleaks and recoverability | VERIFIED | Receipts on 14 December 2026 recorded `SKIP` with `ALREADY_SYNCHRONIZED`. The 15 December run validated 220 files with Gitleaks `PASS`. |
+| Execution lock | VERIFIED | A concurrent run on 14 December 2026 was recorded as `BLOCKED` with the lock message. |
+| Versioned private backup package | PARTIAL | The latest package has 220 manifest entries and every payload file matches its SHA-256. No retained receipt shows a change-triggered `BACKUP_CREATED` inside a scheduled run, because all recorded runs were unchanged. |
+| Managed README block | PARTIAL | The block is identical in the private input README and the published README. Recent runs returned `README: SKIP` because content was unchanged. |
+| Private isolated restoration (`restore-private`) | VERIFIED | All 220 restored files match the pinned manifest. Active settings were not modified. |
+| Manual guarded publication | VERIFIED | Commit `ab1bb2c0d49cc710c67891abf311b681886a58fa` was pushed without force and confirmed with `git ls-remote`. |
+| Linux systemd timer | VERIFIED | Timer enabled and active; user lingering enabled. |
+| Windows Task Scheduler, Interactive logon | PARTIAL | After a Windows restart on 15 December 2026, the missed run started at logon, started WSL and ran the workflow. That run ended `BLOCKED` because the sync repository contained an uncommitted README draft, so a clean post-restart `SKIP` or `SUCCESS` has not been observed. |
+| Logged-off Windows execution (`S4U`) | NOT VERIFIED | Registration failed with `0x80070569`. |
+| Lenovo or other-machine restoration | NOT VERIFIED | No Lenovo operation has been executed. |
+| Active Windows VS Code or WSL Copilot restoration | NOT VERIFIED | Covered by isolated tests only. |
+| Fresh acquisition from active configuration | NOT IMPLEMENTED | The workflow reads only the private approved input. |
+| Automatic commit or push | NOT IMPLEMENTED | Publication is a separate manual, clearance-gated procedure. |
+| Adding, renaming or removing approved paths | NOT IMPLEMENTED | Requires a reviewed orchestrator, inventory and manifest change. |
+
+### Primary-machine installation and dependencies
+
+The private orchestrator is a single Python standard-library script. It is not
+published in this repository, and installing it on another machine has not been
+verified. The HP primary machine uses:
+
+| Dependency | Purpose | HP evidence |
+|---|---|---|
+| WSL Ubuntu with systemd (`systemd=true` under `[boot]` in `/etc/wsl.conf`) | User-level service and timer | Enabled |
+| Python 3 | Orchestrator runtime | 3.14.4 |
+| Git | Remote assessment and manual publication | 2.53.0 |
+| Gitleaks on `PATH` | Secret scanning in `validate`; the run fails without it | 8.30.1 |
+| OpenSSH client | `github-noknok79` host alias | Installed |
+| `jq` and `sha256sum` | Manual manifest verification commands in this README | Installed |
+
+The orchestrator requires this private layout:
+
+```text
+<private-workspace>/          mode 0700, owned by the account running the workflow
+├── bin/hp_personal_workspace_orchestrator.py
+├── input/                    mode 0700; exactly the 220 approved files
+├── sync-repository/          private Git clone used for publication candidates
+├── backups/                  created by the first backup; mode 0700
+├── automation/logs/          created by workflow; mode 0700
+├── automation/receipts/      created by workflow; mode 0700
+└── reconciliation-provenance.json   required only by restore-private
+```
+
+Set `PRIVATE_WORKSPACE` and `ORCHESTRATOR` as shown in
+[Quick Start](#quick-start-back-up-all-approved-copilot-prompts-and-configurations),
+then verify the dependencies and private modes:
+
+```bash
+command -v python3 git gitleaks ssh jq
+python3 --version
+gitleaks version
+stat -c '%a %U %n' "$PRIVATE_WORKSPACE" "$PRIVATE_WORKSPACE/input"
+python3 "$ORCHESTRATOR" --help
+```
+
+### GitHub SSH configuration
+
+Remote assessment, manual publication and the published restoration launcher
+use the SSH host alias `github-noknok79`. Configure it in the WSL account that
+runs the workflow without replacing other GitHub identities:
+
+1. Create a dedicated key by following
+   [GitHub's SSH key generation guide](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent):
+
+   ```bash
+   ssh-keygen -t ed25519 -C '<key-label>' -f "$HOME/.ssh/<personal-backup-key>"
+   ```
+
+2. Add only the **public** key to the `noknok79` GitHub account. Never copy the
+   private key into this repository or a backup.
+3. Add the alias to `~/.ssh/config` and keep that file mode `0600`:
+
+   ```text
+   Host github-noknok79
+     HostName github.com
+     User git
+     IdentityFile ~/.ssh/<personal-backup-key>
+     IdentitiesOnly yes
+   ```
+
+4. Compare the first-connection host key with
+   [GitHub's SSH key fingerprints](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints),
+   then confirm the identity:
+
+   ```bash
+   ssh -G github-noknok79 | grep -E '^(hostname|user|identitiesonly) '
+   ssh -T git@github-noknok79
+   ```
+
+   `ssh -T` returns status 1 on success. The greeting must name `noknok79`.
+
+The HP alias uses exactly these five settings. An account-level SSH key can
+write to every repository the account owns. Under Option C, push authority comes
+from publication clearance, not from possession of a key.
+
+### Quick Start: Back Up All Approved Copilot Prompts and Configurations
+
+Set the private workspace and installed orchestrator locations in the shell
+without committing them to this repository:
+
+```bash
+PRIVATE_WORKSPACE=/path/to/private-workspace
+ORCHESTRATOR=/path/to/private-workspace/bin/hp_personal_workspace_orchestrator.py
+SYNC_REPOSITORY="$PRIVATE_WORKSPACE/sync-repository"
+```
+
+Run the complete recurring workflow:
+
+```bash
+python3 "$ORCHESTRATOR" \
+  --workspace "$PRIVATE_WORKSPACE" \
+  --mode workflow
+```
+
+The workflow acquires an exclusive execution lock, detects changes, updates the
+managed README block when required, validates all approved files, runs
+Gitleaks, creates a versioned backup only when content changed, checks backup
+recoverability, and reports pending synchronization separately. It never
+publishes uncleared content automatically.
+
+The approved private inventory contains exactly 220 files:
+
+| Content | Count |
+|---|---:|
+| Copilot agents, hooks, instructions, prompts and skills | 216 |
+| README | 1 |
+| VS Code settings and extension inventories | 3 |
+
+Copilot chat/session history, credentials, private keys, authentication state,
+and unrestricted active-system acquisition are not part of this inventory.
+
+The complete workflow backs up the following approved categories together:
+
+| Approved category | Repository location |
+|---|---|
+| Custom prompts | `copilot/prompts/` |
+| Custom agents | `copilot/agents/` |
+| Custom instructions | `copilot/instructions/` |
+| Hooks | `copilot/hooks/` |
+| Skills and supporting files | `copilot/skills/` |
+| VS Code settings | `vscode/user/settings.json` |
+| VS Code extension inventories | `vscode/extensions/` |
+| Repository README | `README.md` |
+
+The workflow operates on files already placed in the approved private
+workspace. A new or modified approved file is detected on the next run. A new
+path is not silently added to the inventory: it requires inventory
+reconciliation, manifest review, and applicable approval.
+
+Fresh acquisition from active Copilot, VS Code, or Windows configuration
+directories is not enabled by this workflow. Chat/session conversation history
+is excluded, even when local Copilot storage contains session databases or
+history-state files.
+
+### Private orchestrator command reference
+
+Run the following commands only on the private primary machine. They require the
+installed private orchestrator and its pinned, verified input workspace.
+
+```bash
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode detect
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode update-readme
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode validate
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode backup
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode sync-dry-run
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode restore-dry-run
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode workflow
+```
+
+| Mode | Purpose | Mutating behavior |
+|---|---|---|
+| `detect` | Compare the approved 220-file input with the latest private backup by SHA-256. | Read-only |
+| `update-readme` | Insert or refresh the managed block in the private input README (`input/README.md`). | Atomically rewrites only that private file; never edits the sync repository |
+| `validate` | Check inventory shape, settings/extension syntax and Gitleaks. | Creates and removes a temporary private `.validation/` directory |
+| `backup` | Create a new versioned private backup only when content changed. | Creates `backups/backup-<uuid>/`; may refresh the private input README |
+| `sync-dry-run` | List every path that differs between the private input and the local sync-repository worktree. | Read-only; does not contact GitHub. Differences are normal because the public repository contains extra files and a longer README. |
+| `restore-dry-run` | Verify that the latest backup can satisfy the manifest contract. | Read-only; copies nothing; refuses to run if `restore-preview/` exists |
+| `workflow` | Run detect, README, validation, backup, recoverability and synchronization assessment in order. | May create a private backup; writes a log and receipt; contacts GitHub read-only; never commits or pushes |
+
+Results and exit codes:
+
+| Mode | Result | Exit code |
+|---|---|---:|
+| Any mode except `workflow` | JSON result printed to standard output | 0 |
+| Any mode except `workflow` | `{"result":"BLOCKED","reason":"..."}` on any error | 2 |
+| `workflow` | `SUCCESS` (content changed and processed) or `SKIP` (nothing pending) | 0 |
+| `workflow` | `BLOCKED`: execution lock held, sync worktree not clean, remote unavailable or not a descendant, or publication pending | 2 |
+| `workflow` | `FAILED`: inventory, validation, Gitleaks, backup or recoverability error | 1 |
+
+Every mode also stops with exit code 2 unless the private workspace and its
+`input/` directory are mode `0700` and owned by the account running the command.
+
+Private restoration requires a separately issued, exact authorization:
+
+```bash
+python3 "$ORCHESTRATOR" \
+  --workspace "$PRIVATE_WORKSPACE" \
+  --mode restore-private \
+  --destination restored \
+  --restore-authorization '<EXACT-APPROVED-RESTORATION-AUTHORIZATION>'
+```
+
+`restore-private` is fixed to a private `restored` destination beneath the
+private workspace. It refuses symlinks, path traversal, hard-linked source
+files, unexpected inventory entries, manifest mismatches, unsafe modes, and a
+pre-existing destination. It stages and verifies all files before atomic
+destination promotion. Obtain the exact authorization value from the approved
+operation record; do not infer, reuse, or publish it.
+
+`restore-private` is a one-time, pinned operation. It restores only the
+reviewed reconciliation package and refuses to run when:
+
+- A newer backup package exists, because the latest package must be the pinned
+  package.
+- The manifest digest, the 220-file count or the reconciliation provenance
+  record does not match.
+- `$PRIVATE_WORKSPACE/restored` already exists. On HP it exists because the
+  verified restoration completed on 14 December 2026. Do not delete it to make
+  the command run again; restoring a different package requires a reviewed
+  orchestrator change.
+
+## Automated Prompt Backup and Update
+
+Prompt files receive the same integrity treatment as agents, instructions,
+hooks, skills, VS Code settings, and extension inventories:
+
+1. `detect` computes SHA-256 values for the approved private workspace.
+2. Unchanged content returns `SKIP`; no duplicate backup package is created.
+3. `update-readme` preserves and updates the managed README markers.
+4. `validate` checks the complete 220-file inventory and runs Gitleaks.
+5. `backup` stages a changed snapshot, verifies it, and atomically promotes it.
+6. `restore-dry-run` revalidates the latest package and its 220-entry manifest.
+7. `workflow` records validation, backup, recovery, and synchronization results.
+
+To add or update a personal prompt:
+
+1. Place the reviewed file in the approved private prompt path, not in the
+   public clone and not directly in an active Copilot directory.
+2. Run `detect` to see the exact changed path.
+3. Review file content for credentials, machine-specific paths, conversation
+   history, employer-confidential content, and unintended dependencies.
+4. If the path is already in the approved inventory, run `workflow`.
+5. If the path is new, stop at inventory reconciliation. The orchestrator pins
+   the 216 Copilot paths by an inventory digest, so `detect`, `backup` and
+   `workflow` refuse any added, removed or renamed path. Adding a prompt
+   therefore requires a separately approved change to the orchestrator
+   inventory digest and the related manifest.
+6. A successful backup does not clear publication. Copilot files are published
+   only through the manual guarded procedure in
+   [Guarded GitHub Synchronization](#guarded-github-synchronization).
+
+## Complete Copilot Configuration Inventory
+
+The following counts are the **verified historical-derived inventory**. They
+must not be described as a fresh census of currently active configuration:
+
+| Category | Historical-derived count |
+|---|---:|
+| Custom prompt files | 29 |
+| Custom agent files | 21 |
+| Custom instruction files | 16 |
+| Hook files | 17 |
+| Skill and supporting files | 133 |
+| **Total Copilot files** | **216** |
+| README | 1 |
+| VS Code settings | 1 |
+| Extension ID inventory | 1 |
+| Extension version inventory | 1 |
+| **Total backup files** | **220** |
+
+The skill count includes `SKILL.md` files and approved supporting references,
+scripts, templates, tests, and assets. Supporting files are not optional:
+removing one can invalidate the approved inventory.
+
+## Manual Backup Commands
+
+Manual mode selection is useful for review and troubleshooting. Use the
+complete workflow for normal maintenance.
+
+```bash
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode detect
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode update-readme
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode validate
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode backup
+```
+
+For a manual review of publication and recovery status:
+
+```bash
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode sync-dry-run
+python3 "$ORCHESTRATOR" --workspace "$PRIVATE_WORKSPACE" --mode restore-dry-run
+```
+
+Do not manually concatenate the 220 files into an archive. The manifest,
+per-file hashes, permissions, provenance, and atomic backup behavior are part
+of the recovery control.
+
+## Automatic Change Detection
+
+`detect` first checks the input inventory, then compares the SHA-256 digest of
+every approved path with the most recently modified private backup package:
+
+| Condition | Result |
+|---|---|
+| All 220 files match the latest backup | `{"result":"SKIP","reason":"NO_CHANGES"}` |
+| Content changed at one or more existing approved paths | `CHANGES` with reason `CONTENT_CHANGED`, `changed_paths` and `changed_count` |
+| No backup package exists yet | `CHANGES` listing all 220 paths |
+| A path was added, removed or renamed, or a file is a symbolic link, hard link, excluded path or larger than 10,000,000 bytes | Error: `BLOCKED` (exit 2) when run alone; `FAILED` (exit 1) inside `workflow` |
+
+`detect` therefore reports modified content only. Added or missing approved
+files stop the run for inventory review; they are never silently backed up or
+published.
+
+Even an unchanged private workspace continues to run synchronization assessment
+through `workflow`; pending publication is not hidden by a duplicate-backup
+skip.
+
+## Automated README Inventory Updates
+
+`update-readme` maintains only the managed block at the end of this README. The
+block starts with an HTML comment containing `vscode_settings:backup:start` and
+ends with an HTML comment containing `vscode_settings:backup:end`. The block
+text is fixed by the orchestrator. When the block is already current, the mode
+returns `SKIP` with `README_UNCHANGED`.
+
+Existing documentation outside the managed block is preserved. The updater
+requires one balanced pair and rejects duplicates or an unpaired marker. A
+candidate README can also contain separately reviewed remote additions; those
+changes must be reconciled without deleting unrelated published documentation.
+
+Automated updates cannot overwrite the installation, backup, restoration or
+troubleshooting documentation:
+
+- The updater writes only the private input README, `input/README.md`. It never
+  writes the sync-repository README or any public file.
+- It replaces only the bytes from the start marker through the end marker and
+  writes the result atomically. Every byte outside the block is kept.
+- If no block exists, it appends one. If markers are duplicated or unbalanced,
+  it stops without writing.
+- Synchronization assessment compares only the managed block of the private
+  and public README files, and requires exactly one marker pair in each.
+- The public README changes only through the manual guarded publication
+  procedure.
+
+Never copy the complete marker comments into other parts of this README. A
+second marker pair in this README makes synchronization assessment stop, and a
+second pair in the private input README also makes README updates stop.
+
+## Backup and validation controls
+
+The recurring implementation uses the following controls:
+
+- SHA-256 comparison identifies modified content at the 220 approved paths.
+- The approved Copilot path inventory is checked for count and inventory hash;
+  any added, removed or renamed path stops the run.
+- Extension identifiers and version entries are syntax-checked, and every
+  extension ID must have exactly one version entry.
+- The VS Code settings document is validated as canonical sanitized JSON.
+- Gitleaks scans the exact approved input on every `validate` and `workflow`
+  run. It runs `gitleaks dir` with `--redact` and `--exit-code 1`, a 300-second
+  timeout and a temporary report that is deleted after the scan. A finding
+  stops the run before a backup is created.
+- A versioned backup is skipped when the 220-file content is unchanged.
+- Backup staging is private, manifest-verified, and atomically promoted.
+- Each restored file must match its manifest SHA-256.
+- A non-blocking `flock` prevents concurrent scheduled executions.
+- Logs and machine-readable receipts record `SUCCESS`, `SKIP`, `BLOCKED`, or
+  `FAILED`, including validation and synchronization summaries.
+
+### Security safeguards
+
+- The workspace and `input/` must be mode `0700` and owned by the account
+  running the command. Logs, receipts and backups use `0700` directories and
+  `0600` files, and the systemd service sets `UMask=0077`.
+- Symbolic links, hard-linked files, path traversal, four explicitly excluded
+  files in the Docker and Kubernetes skills and files over 10,000,000 bytes are
+  refused.
+- Gitleaks redacts finding values, and its temporary report is deleted.
+- No automation commits or pushes. The sync-repository `origin` remote uses a
+  disabled placeholder URL, so a plain `git push` cannot reach GitHub.
+  Publication uses the explicit authorized remote, a non-force push and a
+  separate clearance.
+- Synchronization assessment fetches only `refs/heads/main` into a dedicated
+  remote-tracking reference and blocks when local history is not an ancestor of
+  remote `main`.
+- The Windows task runs as the interactive user with limited privileges, not
+  as `SYSTEM` or with stored credentials.
+- Chat history, credentials, private keys and authentication state are outside
+  the approved inventory. Personal and employer identities, repositories and
+  credentials stay separate.
+- `restore-private` requires an exact authorization value that must never be
+  published, and it writes only to the private `restored/` directory.
+
+### Backup locations
+
+| Path below `$PRIVATE_WORKSPACE` | Content |
+|---|---|
+| `input/` | Approved 220-file source for every mode |
+| `backups/backup-<uuid>/files/` | Versioned backup payload; `<uuid>` is a random identifier, not the transaction ID |
+| `backups/backup-<uuid>/snapshot-manifest.json` | Schema `HP-personal-workspace-snapshot-v1`; one `path` and `sha256` entry per file |
+| `restored/` | Result of the one-time private isolated restoration |
+| `automation/logs/` | One text log per workflow run |
+| `automation/receipts/` | One JSON receipt per workflow run |
+| `sync-repository/` | Private clone used to prepare publication candidates |
+| `.hp-personal-workspace.lock` | Execution lock file |
+
+The newest backup is the package directory with the latest modification time.
+`detect`, `restore-dry-run` and `restore-private` all use that package.
+
+### Logs and execution receipts
+
+Each `workflow` run uses a transaction ID in the form
+`YYYYMMDDTHHMMSSZ-<12 hexadecimal characters>` and writes:
+
+- `automation/logs/<transaction-id>.log`
+- `automation/receipts/<transaction-id>.json`
+
+A log contains one line per stage. Example from an unchanged run on HP:
+
+```text
+LOCK: ACQUIRED
+DETECT: SKIP changed_paths=0
+README: SKIP
+VALIDATION: SUCCESS Gitleaks=PASS
+BACKUP: SKIP
+RECOVERABILITY: SUCCESS files=220
+RESULT: BLOCKED reason=sync repository worktree is not clean
+```
+
+A receipt uses schema `HP-personal-recurring-workflow-receipt-v1` and contains
+`result`, `reason`, `transaction_id`, `started_at`, `completed_at`,
+`readme_update`, `validation`, `backup`, `recoverability`, `synchronization`,
+`publication_executed`, `production`, `provenance`, `log_path` and
+`receipt_path`.
+
+Show the most recent receipt summary:
+
+```bash
+LATEST_RECEIPT=$(ls -1 "$PRIVATE_WORKSPACE"/automation/receipts/*.json | tail -n 1)
+jq '{result, reason, transaction_id, completed_at, publication_executed}' "$LATEST_RECEIPT"
+```
+
+Private receipts may contain machine-specific paths and operational metadata.
+Do not publish them.
+
+## Linux systemd scheduling
+
+The recurring workflow can be scheduled with a user-level service and timer.
+The verified Linux schedule is daily at **02:00 AM PHT**, with up to five
+minutes of randomized delay and persistent missed-run handling. The timer does
+not replace the Windows trigger described below; both ultimately start the
+same locked service workflow.
+
+The HP unit files are in `~/.config/systemd/user/`. Private paths are shown as
+`<private-workspace>`.
+
+`hp-personal-workspace.service`:
+
+```ini
+[Unit]
+Description=HP personal workspace recurring backup validation
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=<private-workspace>
+ExecStart=/usr/bin/python3 <private-workspace>/bin/hp_personal_workspace_orchestrator.py --workspace <private-workspace> --mode workflow
+```
+
+`hp-personal-workspace.timer`:
+
+```ini
+[Unit]
+Description=Schedule HP personal workspace recurring validation
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=5m
+Unit=hp-personal-workspace.service
+
+[Install]
+WantedBy=timers.target
+```
+
+The timer uses the WSL clock, which is Philippine Time (UTC+8) on HP.
+
+Manual service execution:
+
+```bash
+systemctl --user start hp-personal-workspace.service
+systemctl --user status hp-personal-workspace.service --no-pager
+journalctl --user -u hp-personal-workspace.service
+```
+
+Inspect the timer:
+
+```bash
+systemctl --user list-timers --all | grep hp-personal-workspace
+systemctl --user status hp-personal-workspace.timer
+systemctl --user is-enabled hp-personal-workspace.timer
+```
+
+Enable or disable the timer:
+
+```bash
+systemctl --user enable --now hp-personal-workspace.timer
+systemctl --user disable --now hp-personal-workspace.timer
+```
+
+Stop or start the timer for the current WSL session without changing whether
+it is enabled:
+
+```bash
+systemctl --user stop hp-personal-workspace.timer
+systemctl --user start hp-personal-workspace.timer
+```
+
+The service is a one-shot unit. A `BLOCKED` or `FAILED` workflow exits with a
+non-zero code, so systemd marks the service `failed`. The timer stays active
+and starts the next run on schedule. Read the reason from the newest receipt or
+the journal:
+
+```bash
+systemctl --user show hp-personal-workspace.service \
+  -p ActiveState -p Result -p ExecMainStatus
+```
+
+`ExecMainStatus=2` means `BLOCKED`; `ExecMainStatus=1` means `FAILED`.
+
+After a unit-file installation or update:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user reset-failed hp-personal-workspace.service
+```
+
+For a WSL system that must continue running outside an interactive login, user
+lingering requires separate system-administration approval:
+
+```bash
+loginctl enable-linger "$USER"
+loginctl show-user "$USER" -p Linger
+```
+
+Lingering alone does not start WSL after a Windows restart. The Windows task or
+an equivalent authorized startup action must start the intended distribution.
+
+## Windows Task Scheduler operation
+
+The verified Windows schedule runs daily at **02:10 AM PHT**. `StartWhenAvailable`
+handles missed execution, and `MultipleInstances IgnoreNew` prevents a second
+Windows task instance from starting while one is running. The WSL workflow also
+uses its own exclusive lock, so Linux- and Windows-triggered overlap is safe.
+
+| Setting | HP value |
+|---|---|
+| Task name | `HP Personal Workspace - Daily Automation` |
+| Program | `C:\Windows\System32\wsl.exe` |
+| Arguments | `-d <distribution> --user <wsl-account> --exec /usr/bin/systemctl --user start hp-personal-workspace.service` |
+| Trigger | Daily at 02:10 local time (UTC+8) |
+| Principal | Existing Windows user, `Interactive` logon, `Limited` run level |
+| Multiple instances | `IgnoreNew` |
+| Missed runs | `StartWhenAvailable` enabled |
+
+The task starts the systemd service rather than Python directly, so both
+triggers use the same unit, umask, lock, logs and receipts.
+
+Run the existing task manually:
+
+```powershell
+Start-ScheduledTask -TaskName 'HP Personal Workspace - Daily Automation'
+Get-ScheduledTaskInfo -TaskName 'HP Personal Workspace - Daily Automation'
+```
+
+Inspect the task and its action:
+
+```powershell
+Get-ScheduledTask -TaskName 'HP Personal Workspace - Daily Automation' |
+  Format-List TaskName,State,Description
+
+Get-ScheduledTask -TaskName 'HP Personal Workspace - Daily Automation' |
+  Select-Object -ExpandProperty Actions
+```
+
+Enable or disable the task:
+
+```powershell
+Enable-ScheduledTask -TaskName 'HP Personal Workspace - Daily Automation'
+Disable-ScheduledTask -TaskName 'HP Personal Workspace - Daily Automation'
+```
+
+Stop a running instance:
+
+```powershell
+Stop-ScheduledTask -TaskName 'HP Personal Workspace - Daily Automation'
+```
+
+Stopping the task ends the Windows-side process. It does not disable the
+Linux timer. Use `systemctl --user stop hp-personal-workspace.timer` in WSL when
+both triggers must be paused.
+
+`LastTaskResult` reflects the exit code of `wsl.exe`, which returns the result
+of `systemctl --user start`:
+
+| `LastTaskResult` | Meaning |
+|---:|---|
+| 0 | The workflow ended `SUCCESS` or `SKIP`. |
+| 1 | The service failed, because the workflow ended `BLOCKED` or `FAILED`. Read the newest receipt for the reason. |
+
+Inspect Task Scheduler events:
+
+```powershell
+Get-WinEvent -LogName 'Microsoft-Windows-TaskScheduler/Operational' |
+  Where-Object Message -like '*HP Personal Workspace - Daily Automation*' |
+  Select-Object -First 30 TimeCreated,Id,LevelDisplayName,Message
+```
+
+The currently verified task uses an existing Windows user with **Interactive**
+logon. It starts WSL through the installed distribution and invokes the existing
+user-level systemd service. It is intentionally not a `SYSTEM` task and does not
+bypass Windows security policy.
+
+An Interactive task depends on the authorized Windows account session. A
+logged-off `S4U` configuration is not assumed and requires separate credential
+and policy compatibility validation.
+
+Restart observation on 15 December 2026: Windows booted at about 07:20, after
+the 02:00 and 02:10 trigger times had passed with no run. After logon, the
+missed Windows task started at 07:25, WSL started, and the workflow service
+ran once at 07:26. The run ended `BLOCKED` because the
+sync repository had an uncommitted README draft, so the task recorded
+`LastTaskResult` 1. Missed-run catch-up therefore works at the trigger level.
+A clean `SKIP` or `SUCCESS` after a restart has not yet been observed.
+
+## Guarded GitHub Synchronization
+
+The private workflow does not push. Its final stage, synchronization
+assessment, is a detection and clearance step. A future publication requires a
+separate exact-content review covering:
+
+- Candidate commit and direct parent.
+- Git tree.
+- Four approved public payload paths.
+- Source and manifest SHA-256 values.
+- Gitleaks result.
+- Remote baseline and ancestry.
+- Preservation of unrelated remote README and repository content.
+- Authorized target branch and non-force publication command.
+
+Publish the exact verified commit, never mutable `HEAD`, and stop immediately if
+the remote baseline no longer matches the authorization.
+
+## GitHub synchronization and publication
+
+Synchronization is an independent stage. A changed private backup does not
+authorize GitHub publication.
+
+The recurring workflow:
+
+1. Requires a clean sync-repository worktree, including no untracked files.
+   Any uncommitted change, such as a README draft, makes every run `BLOCKED`.
+2. Reads the explicitly authorized remote URL.
+3. Fetches `refs/heads/main` into a private tracking reference.
+4. Rejects unrelated or unexpected history: local `HEAD` must be an ancestor of
+   remote `main`. A local candidate commit that is not yet published therefore
+   makes runs `BLOCKED` with `remote history is unrelated or local
+   reconciliation is behind` until it is published or removed by an approved
+   operation.
+5. Compares only the four approved publication paths in the private `input/`
+   directory with remote `main`: the managed README block,
+   `vscode/user/settings.json`, `vscode/extensions/extensions.txt` and
+   `vscode/extensions/extensions-versions.txt`.
+6. Reports pending publication with `BLOCKED` and reason
+   `PUBLICATION_CANDIDATE_PENDING`, or `SKIP` with `ALREADY_SYNCHRONIZED`.
+7. Never commits, rewrites history, force-pushes, or publishes automatically.
+
+Changes under `copilot/` are backed up privately but are not part of this
+assessment. Publishing Copilot files is always a manual, separately reviewed
+operation.
+
+Before a separately cleared publication, set the exact values for that
+operation in the sync repository:
+
+```bash
+cd -- "$SYNC_REPOSITORY"
+AUTHORIZED_REMOTE='git@github-noknok79:noknok79/vscode_settings.git'
+AUTHORIZED_BASELINE='<exact-approved-baseline-commit>'
+```
+
+The sync repository's `origin` remote is intentionally disabled, so every
+remote command uses `$AUTHORIZED_REMOTE` explicitly. Check the remote baseline:
+
+```bash
+git ls-remote "$AUTHORIZED_REMOTE" refs/heads/main
+git fetch --no-tags "$AUTHORIZED_REMOTE" \
+  refs/heads/main:refs/remotes/authorized/main
+git log --oneline "$AUTHORIZED_BASELINE..refs/remotes/authorized/main"
+git diff --name-status \
+  "$AUTHORIZED_BASELINE" \
+  refs/remotes/authorized/main
+```
+
+The authorized baseline is a required exact value supplied for that operation.
+Stop if the remote result differs. Preserve all unrelated remote files and any
+README content added remotely. Reconcile overlapping README changes deliberately
+before creating a replacement candidate.
+
+Create the candidate commit from the explicitly approved paths only:
+
+```bash
+git add -- README.md vscode/user/settings.json
+git diff --cached --check
+git diff --cached --stat
+git commit -m '<reviewed commit message>'
+VERIFIED_CANDIDATE=$(git rev-parse --verify 'HEAD^{commit}')
+git show --no-patch --format='commit %H%ntree %T%nparent %P' "$VERIFIED_CANDIDATE"
+gitleaks git . --log-opts="-1 $VERIFIED_CANDIDATE" --redact=100 --no-banner
+```
+
+Replace the `git add` paths with the exact paths in the clearance. Record the
+commit, tree and parent, and confirm that the parent is the authorized
+baseline and Gitleaks reports no leaks before requesting publication
+clearance.
+
+Use an exact verified commit, never `HEAD`, for a normal publication:
+
+```bash
+git push "$AUTHORIZED_REMOTE" \
+  "$VERIFIED_CANDIDATE:refs/heads/main"
+```
+
+Do not add `--force` or `--force-with-lease`. Verify the result immediately:
+
+```bash
+git ls-remote "$AUTHORIZED_REMOTE" refs/heads/main
+```
+
+Publication clearance must identify the exact candidate commit, parent, tree,
+manifest hashes, disclosure review, Gitleaks result, remote baseline, target
+branch, and authorized publisher. A successful backup or restoration receipt is
+not publication approval.
+
+## Restoration models
+
+### HP private, isolated restoration
+
+Use the private `restore-private` mode only after exact authorization. It copies
+the pinned 220-file private backup into the separate private destination and
+does not modify active Windows VS Code or WSL Copilot directories. On HP this
+restoration completed and was verified on 14 December 2026; see the constraints
+in [Private orchestrator command reference](#private-orchestrator-command-reference).
+
+Preview the verified private package first:
+
+```bash
+python3 "$ORCHESTRATOR" \
+  --workspace "$PRIVATE_WORKSPACE" \
+  --mode restore-dry-run
+```
+
+Verify the restored file count and compare every restored file with the
+manifest of the latest backup package:
+
+```bash
+LATEST_BACKUP=$(find "$PRIVATE_WORKSPACE/backups" -mindepth 1 \
+  -maxdepth 1 -type d -name 'backup-*' -printf '%T@ %p\n' |
+  sort -n | tail -n 1 | cut -d' ' -f2-)
+
+find "$PRIVATE_WORKSPACE/restored" -type f | wc -l
+jq '.entries | length' "$LATEST_BACKUP/snapshot-manifest.json"
+jq -r '.entries[] | "\(.sha256)  \(.path)"' "$LATEST_BACKUP/snapshot-manifest.json" |
+  (cd "$PRIVATE_WORKSPACE/restored" && sha256sum --check --quiet --strict)
+```
+
+Both counts must be `220`, and the last command must exit `0` without output.
+Any `FAILED` line is a content difference to investigate, not to overwrite.
+
+The private backup and public Git tree are distinct sources. In particular, a
+public README may contain remote additions that are absent from the private
+backup README. Validate each source against its own manifest or Git tree.
+
+### HP active-configuration restoration
+
+Restoring into the active HP Windows VS Code profile or the WSL `~/.copilot`
+directory uses the published launcher described in
+[Windows and WSL restoration](#windows-and-wsl-restoration). It has not been
+run against active HP configuration and remains disabled pending separate
+destination, backup, rollback and runtime-acceptance approval. Use the private
+`restored/` copy only as an inspection source.
+
+### Restoring prompt files on another machine
+
+On a receiving machine, begin with the reviewed public clone and pinned commit.
+Restore only prompt files into an isolated staging directory first:
+
+```bash
+mkdir -m 0700 -p "$HOME/prompt-restore-preview/copilot"
+cp -a vscode-settings-source/copilot/prompts \
+  "$HOME/prompt-restore-preview/copilot/"
+```
+
+Verify copied bytes against the pinned Git tree:
+
+```bash
+git -C vscode-settings-source ls-tree -r HEAD -- copilot/prompts
+git diff --no-index \
+  vscode-settings-source/copilot/prompts \
+  "$HOME/prompt-restore-preview/copilot/prompts"
+```
+
+The `diff --no-index` command returning `0` indicates byte-identical restored
+prompt files; a nonzero result must be reviewed as content difference rather
+than ignored.
+
+Promotion into active Copilot prompt locations remains a separate operation and
+requires destination, backup, rollback, and runtime-acceptance approval. Merely
+downloading or staging prompts does not import credentials or chat history.
+
+### Public repository download and verification
+
+A receiving machine can pin the reviewed commit:
+
+```bash
+git clone --no-checkout \
+  https://github.com/noknok79/vscode_settings.git \
+  vscode-settings-source
+
+git -C vscode-settings-source checkout --detach \
+  ab1bb2c0d49cc710c67891abf311b681886a58fa
+
+git -C vscode-settings-source rev-parse HEAD
+git -C vscode-settings-source fsck --full --no-reflogs
+git -C vscode-settings-source status --short --branch
+```
+
+Inspect the published restoration implementation:
+
+```bash
+python3 -m py_compile vscode-settings-source/restore_files.py
+bash -n vscode-settings-source/restore.sh
+sha256sum \
+  vscode-settings-source/Restore-Copilot.ps1 \
+  vscode-settings-source/restore.sh \
+  vscode-settings-source/restore_files.py
+```
+
+### Windows and WSL restoration
+
+`Restore-Copilot.ps1` coordinates the published Bash and Python helpers. Run it
+from Windows PowerShell in the downloaded repository, not inside WSL. Its
+supported parameters are `-Distro` (default `Ubuntu`), `-CodeCommand` (default
+`code.cmd`), `-RestoreCliSettings` and `-Mode`:
+
+| `-Mode` | Actions |
+|---|---|
+| `Audit` | Read-only environment and health audit |
+| `Restore` | Prerequisite check, then prepare, review, apply and verify configuration files |
+| `Install` | Prerequisite check, then the approved Copilot CLI installation step |
+| `Full` | `Restore`, `Install` and the interactive Windows Local extension step |
+| Omitted | Legacy behavior: `Full` with the WSL `root` account |
+
+Every mode except `Audit` checks for missing Ubuntu packages and installs them
+only after you type `INSTALL`. With `-Mode`, the launcher targets the default
+WSL user, or `root` when only `root` has a `~/.copilot` directory, and asks when
+both have one.
+
+Its audit mode is read-only:
+
+```powershell
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Audit
+```
+
+The published `Restore` mode requires interactive review and later writes to
+active configuration targets:
+
+```powershell
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Restore
+```
+
+`Restore` authenticates through the `github-noknok79` SSH alias, clones the
+**current** remote `main` into `$HOME/copilot-restore-<32 hexadecimal
+characters>/source`, writes a file plan, and asks you to type `PREPARE` and
+then `RESTORE`. It does not use the commit pinned in
+[Public repository download and verification](#public-repository-download-and-verification).
+Compare the printed `Prepared commit` with the reviewed commit and cancel if
+they differ.
+
+On a new machine, stop before this command until all of these are separately
+approved:
+
+- Backup of existing Windows and WSL configuration.
+- Exact Windows VS Code User directory.
+- Intended WSL account and canonical `HOME`.
+- Intended Copilot destinations.
+- Remote source commit and generated file plan.
+- File replacement and rollback scope.
+- Separate CLI/extension installation decisions.
+
+No extension inventory should be interpreted as permission to install an
+extension. Windows Local extensions and WSL extensions have distinct scopes.
+
+After approved restoration, verify hashes and functionality before removing the
+rollback inventory:
+
+```bash
+python3 vscode-settings-source/restore_files.py verify "$RUN_DIRECTORY"
+```
+
+The exact run directory is printed by the launcher and must be preserved. Refer
+to Section 4 for its documented rollback command.
+
+### Lenovo and other machine restoration
+
+No Lenovo operation has been executed. Under Option C, a secondary machine is a
+read-only restoration consumer. Use this order and stop at any failed check:
+
+1. Confirm the machine runs Windows with WSL Ubuntu 22.04 or newer, VS Code
+   stable, and Python 3.9 or newer in WSL, and that `COPILOT_HOME` is not set.
+2. Configure the `github-noknok79` SSH alias as described in
+   [GitHub SSH configuration](#github-ssh-configuration). The launcher stops
+   unless the greeting names `noknok79`.
+3. Download and pin the reviewed commit as described in
+   [Public repository download and verification](#public-repository-download-and-verification),
+   then run the syntax checks and record the script hashes.
+4. Optionally stage and compare prompt files as described in
+   [Restoring prompt files on another machine](#restoring-prompt-files-on-another-machine).
+5. Run `.\Restore-Copilot.ps1 -Distro <distribution> -Mode Audit` from the pinned
+   clone and review every `NOT VERIFIED` item.
+6. Obtain separate approval for the active targets, backups and rollback scope
+   listed above.
+7. Close VS Code, pause Settings Sync, then run `-Mode Restore`. Confirm the
+   printed `Prepared commit` and review every file in the plan before typing
+   `RESTORE`.
+8. Run `verify`, complete the runtime acceptance in Section 11, and keep the run
+   directory until sign-off.
+
+A secondary machine must not run the private orchestrator, commit or push.
+
+### VS Code settings and extensions
+
+| Backup path | Restored target | Notes |
+|---|---|---|
+| `vscode/user/settings.json` | Windows `%APPDATA%\Code\User\settings.json` (default profile) | Required by the launcher |
+| `vscode/user/keybindings.json` | Windows `%APPDATA%\Code\User\keybindings.json` | Restored when tracked |
+| `vscode/user/snippets/` | Windows `%APPDATA%\Code\User\snippets\` | Restored when tracked |
+| `vscode/remote/settings.json` | WSL `~/.vscode-server/data/Machine/settings.json` | Restored when tracked |
+| `vscode/extensions/extensions.txt` | Not copied; used as the extension inventory | 103 extension IDs |
+| `vscode/extensions/extensions-versions.txt` | Not used by the launcher | 103 `id@version` records for reference |
+
+Only `-Mode Full` offers extension installation. It lists the inventory and
+installs only the Windows Local extension IDs you type, using
+`code --install-extension`, then confirms each ID with `code --list-extensions`.
+The inventory has no scope metadata, so WSL or remote extensions must be
+reviewed separately. Pinned versions are not installed. Rollback restores
+configuration files only and never uninstalls software or extensions.
+
+### GitHub Copilot configuration restoration
+
+| Backup path | Restored target in the selected WSL account |
+|---|---|
+| `copilot/agents/`, `copilot/instructions/`, `copilot/prompts/`, `copilot/skills/`, `copilot/hooks/` | Same folders below `~/.copilot/` |
+| `copilot/config/mcp-config.json` | `~/.copilot/mcp-config.json` |
+| `copilot/config/settings.json` | `~/.copilot/settings.json`, only with `-RestoreCliSettings` |
+
+The launcher refuses a backup that lacks `mcp-config.json`, the VS Code
+settings file or any of the five Copilot categories. The MCP configuration is
+restored from the public repository's tracked copy; the private 220-file backup
+does not contain `copilot/config/`. It also stops when a
+mapped file looks like a secret or uses a credential, key, session-state, cache
+or authentication filename or directory. Paths outside the mapping, such as
+chat history, are never restored. Restored files do not sign you in.
+Authenticate Copilot CLI and VS Code with the intended account separately.
+
+After restoration, confirm discovery with the published health check:
+
+```bash
+python3 -B vscode-settings-source/scripts/copilot-health-check.py --home "$HOME/.copilot"
+```
+
+Review MCP server commands and hooks before first use. Hash equality does not
+prove that MCP servers, hooks or the Copilot account work.
+
+## Multi-machine operating model (Option C)
+
+```mermaid
+flowchart LR
+  A[HP primary backup machine] -->|validate and private backup| B[Private versioned backup]
+  A -->|separate exact-content clearance| C[Public GitHub snapshot]
+  C -->|pin and verify commit| D[Lenovo restoration machine]
+  C -->|pin and verify commit| E[Future restoration machines]
+  D --> F[Isolated restore destination]
+  E --> G[Isolated restore destination]
+  F -->|separate approval| H[Active Lenovo configuration]
+```
+
+- **HP:** backup, validation, receipt retention and separately cleared
+  publication.
+- **Lenovo:** read-only download, verification, isolated staging and restoration
+  unless separate write/publication authority is granted.
+- **Future machines:** use the same pin, verify, stage, approve and restore
+  sequence.
+- **Option C:** no secondary machine receives implicit publication or active
+  configuration authority.
+
+## Operational status and troubleshooting
+
+| Status/symptom | Meaning | Action |
+|---|---|---|
+| `SKIP` with no changes | Input matches the latest backup and no approved publication difference is pending. | Review receipts; no duplicate backup is needed. |
+| `BLOCKED` pending publication | Content differs from an approved remote state. | Preserve the remote changes, reconcile, and obtain new exact-candidate clearance. |
+| `BLOCKED` lock message | Another workflow execution owns the lock. | Do not delete the lock; allow the active execution to finish and inspect its receipt. |
+| `BLOCKED`: `sync repository worktree is not clean` | The sync repository has uncommitted or untracked files, such as a README draft. Every scheduled run exits 2, the systemd service shows `failed`, and the Windows task records `LastTaskResult` 1. | Publish the change through the guarded procedure, or move the draft to a private location outside the sync repository. Never discard it with `git reset` or `git clean`. |
+| `BLOCKED`: `remote history is unrelated or local reconciliation is behind` | Local `HEAD` is not an ancestor of remote `main`, for example after an unpublished local commit. | Stop. Inspect both commits; publish the cleared candidate or reconcile without force push. |
+| `BLOCKED`: `authorized remote main unavailable` or a Git fetch error | GitHub, SSH or the host alias is unavailable. | Check `ssh -T git@github-noknok79` and network access; rerun later. |
+| Remote main divergence | Remote baseline changed after authorization. | Stop. Fetch, inspect ancestry and reconcile without force push. |
+| `FAILED`: inventory error | A path was added, removed or renamed, or a file is a symbolic link, hard link, excluded file or oversized. | Restore the approved file set; new paths require a reviewed inventory change. |
+| `FAILED`: `validation workspace already exists` | A previous validation was interrupted and left `.validation/` behind. | Inspect it, confirm no workflow is running, then move it out of the workspace for review. |
+| `FAILED`: `settings are not canonically sanitized` | `input/vscode/user/settings.json` is not sorted, two-space indented JSON with a final newline. | Reformat through the approved source and rerun. |
+| Gitleaks finding | Candidate content is not cleared. | Stop; inspect the redacted finding and remediate through the approved source. |
+| Manifest mismatch | Source file bytes, inventory or manifest hash differ. | Stop and preserve the package; do not modify hashes to make validation pass. |
+| `restore-dry-run`: `restore preview must be new` | `restore-preview/` exists in the workspace. | Inspect and move that directory; the dry run copies nothing. |
+| Exit 2: `workspace must be mode 0700` or `workspace owner mismatch` | The workspace or `input/` is not mode `0700` or not owned by the current account. | Correct ownership and mode; do not widen permissions. |
+| Windows `LastTaskResult` 1 | The workflow ended `BLOCKED` or `FAILED`. | Read the newest receipt; the task itself started correctly. |
+
+### Backup verification and common failures
+
+Inspect the latest private manifest and automation results:
+
+```bash
+LATEST_BACKUP=$(find "$PRIVATE_WORKSPACE/backups" -mindepth 1 \
+  -maxdepth 1 -type d -name 'backup-*' -printf '%T@ %p\n' |
+  sort -n | tail -n 1 | cut -d' ' -f2-)
+
+sha256sum "$LATEST_BACKUP/snapshot-manifest.json"
+jq -r '.entries[] | "\(.sha256)  \(.path)"' "$LATEST_BACKUP/snapshot-manifest.json" |
+  (cd "$LATEST_BACKUP/files" && sha256sum --check --quiet --strict)
+find "$PRIVATE_WORKSPACE/automation/logs" -type f -printf '%T@ %p\n' |
+  sort -n | tail -n 5
+find "$PRIVATE_WORKSPACE/automation/receipts" -type f -printf '%T@ %p\n' |
+  sort -n | tail -n 5
+```
+
+The `sha256sum --check` command verifies every backed-up file against the
+manifest and must exit `0` without output. It was verified on HP on
+15 December 2026 for all 220 files.
+
+If validation stops:
+
+1. Preserve the failed receipt and log.
+2. Confirm the 220-file inventory and each manifest hash.
+3. Inspect Gitleaks output without exposing a detected value.
+4. Check for symlinks, missing paths, unexpected paths, or non-private backup
+   directories.
+5. Resolve the source or approval issue and rerun validation.
+6. Never change a manifest hash to match altered content.
+
+Execution lock files are not status signals to delete. Their ownership and mode
+must remain private. A `BLOCKED` lock result means a concurrent run owns the
+lock; inspect the active process and wait for its receipt.
+
+### Saved prompt files versus conversation history
+
+A saved prompt file is a reviewed file under `copilot/prompts/`, such as a
+`.prompt.md` definition that can be copied and versioned. A chat conversation
+is runtime history stored outside the approved prompt inventory.
+
+The backup and restoration model intentionally excludes:
+
+- Chat transcript files and conversation databases.
+- Session-state directories and sidebar session state.
+- Authentication tokens, account credentials, and OAuth state.
+- Copilot permissions, MCP secrets, caches, and transient runtime data.
+
+Saving a prompt definition is therefore not the same as exporting a prior
+conversation. Do not copy a session database into a prompt folder or publication
+candidate.
+
+### Windows Task Scheduler error `0x80070569`
+
+This error indicates a logon-type failure, commonly encountered when a task
+configured for a Service-for-User (`S4U`) or logged-off launch cannot authenticate
+the principal. Do not bypass security policy or repeat credential attempts.
+Use the verified Interactive task configuration if that is the applicable
+authorization model.
+
+### WSL unavailable
+
+Check registration and startup:
+
+```powershell
+wsl.exe --list --verbose
+wsl.exe -d Ubuntu --user root --exec /usr/bin/systemctl is-system-running
+```
+
+If the distribution is stopped, the Windows task action starts it by invoking
+the selected distribution. If WSL registration, Windows update state, or the
+distribution is damaged, preserve the evidence and repair it through an
+approved Windows/WSL procedure before retrying the workflow.
+
+## Current operational limitations
+
+- The managed workspace can be historical-derived reconciliation rather than a
+  fresh acquisition from active settings. The workflow must not relabel it as
+  fresh.
+- Chat/session history is excluded and must not be restored.
+- Every future publication requires a new exact-content review and authorization.
+- Active Windows or WSL configuration restoration requires a separate target,
+  rollback and runtime-acceptance approval.
+- Logged-off Windows execution is not assumed; the verified Windows task uses
+  Interactive logon.
+- Missed-run catch-up after a Windows restart started the workflow on
+  15 December 2026, but that run ended `BLOCKED` because of an uncommitted
+  README draft. A clean post-restart `SKIP` or `SUCCESS` has not been observed.
+- No automation commits or pushes. Synchronization assessment covers only the
+  managed README block, the VS Code settings file and the two extension
+  inventories; Copilot file changes are not reported as pending publication.
+- Adding, renaming or removing an approved path requires a reviewed
+  orchestrator inventory change.
+- Hash equality and isolated file verification do not prove runtime
+  authentication, MCP behavior, hook behavior, extension compatibility, or
+  user-facing Copilot functionality.
+- Actual private isolated restoration has passed. Active VS Code or Copilot
+  restoration remains disabled pending separate destination and rollback
+  approval.
+- Lenovo execution has not occurred.
+
+Sections 1–14 below and the 3 December 2026 section above are the earlier
+restoration and maintenance runbook. They remain for reference. Where they
+differ from the operational sections, the operational sections govern. In
+particular, the backup update procedure in Section 10 is superseded by
+[Guarded GitHub Synchronization](#guarded-github-synchronization), and the
+`restore_vscode_settings_8C2.py` helper named in the 3 December 2026 section is
+not part of this repository.
+
 ## 1. Choose your workflow
 
 | Goal | Sections |
