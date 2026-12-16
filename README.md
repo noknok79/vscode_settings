@@ -422,9 +422,9 @@ and future machines use the verified backup and restore workflow.
 
 | Mode | What starts it | Verification status |
 | --- | --- | --- |
-| Scheduled automatic | A configured systemd timer or Windows scheduled task | Scheduling is configured. The HP systemd timer was last observed disabled and inactive. An unattended run that creates a fresh backup after a change has not been verified. |
+| Scheduled automatic | A configured systemd timer or Windows scheduled task | The HP systemd timer is configured for 02:00 and remains disabled. Recurring prompt intake is not connected. Scheduled backup of a changed prompt is not verified. |
 | Event-triggered automatic | A file-change event or another non-scheduled event | Not verified. Change detection within a running workflow does not start the workflow. |
-| Manual | The user starts the service or runs a documented backup command | The HP manual run validated the existing backup and completed a restore dry run. No fresh backup, README update, or GitHub push occurred in that run. |
+| Manual | The user starts the service or runs a documented backup command | On 16 December 2026, a controlled HP run created a fresh verified 220-file backup, automatically updated the private README, and generated a verified portable archive. The HP restore dry run passed for all 220 files. No active settings were restored. |
 
 Backup execution does not authorize publication. GitHub publication is a
 separate, manually reviewed step.
