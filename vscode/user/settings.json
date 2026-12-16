@@ -57,5 +57,6 @@
     }
   },
   "typescript.updateImportsOnFileMove.enabled": "never",
-  "workbench.colorTheme": "Tomorrow Night Blue"
+  "workbench.colorTheme": "Tomorrow Night Blue",
+  "workbench.editor.enablePreviewFromQuickOpen": false
 }

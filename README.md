@@ -415,6 +415,20 @@ The skill count includes `SKILL.md` files and approved supporting references,
 scripts, templates, tests, and assets. Supporting files are not optional:
 removing one can invalidate the approved inventory.
 
+## Backup Operating Modes
+
+Option C keeps HP as the primary backup and synchronization machine. Lenovo
+and future machines use the verified backup and restore workflow.
+
+| Mode | What starts it | Verification status |
+| --- | --- | --- |
+| Scheduled automatic | A configured systemd timer or Windows scheduled task | Scheduling is configured. The HP systemd timer was last observed disabled and inactive. An unattended run that creates a fresh backup after a change has not been verified. |
+| Event-triggered automatic | A file-change event or another non-scheduled event | Not verified. Change detection within a running workflow does not start the workflow. |
+| Manual | The user starts the service or runs a documented backup command | The HP manual run validated the existing backup and completed a restore dry run. No fresh backup, README update, or GitHub push occurred in that run. |
+
+Backup execution does not authorize publication. GitHub publication is a
+separate, manually reviewed step.
+
 ## Manual Backup Commands
 
 Manual mode selection is useful for review and troubleshooting. Use the
