@@ -2468,3 +2468,77 @@ The primary machine is responsible for backup generation, cumulative dated READM
 ### 17 December 2026
 
 Added new-clone and existing-clone synchronization procedures, assisted automated restoration, recurring update design, duplicate prevention, rollback guidance and the multi-machine operating model. Preserved all historical documentation and distinguished validated workflows from pending deployment.
+
+
+---
+
+## 19. GitHub Copilot-Assisted Automated Repository Updates and Restoration
+
+**Updated: 17 December 2026.** Open the reviewed repository in VS Code and use GitHub Copilot Agent mode with the prompts below. Select the actual WSL distro instead of assuming Ubuntu. Copilot coordinates supported tools; it does not replace their approval gates or guarantee unattended execution.
+
+### 19.1 New machine
+
+> Read README.md Sections 13 and 15 and coordinate first-time restoration. Identify Windows, WSL distro, intended account, VS Code profile and missing prerequisites. Review the approved source revision and restore applicable settings, extensions, agents, hooks, instructions, prompts and skills using existing scripts. Preserve existing files, review the plan before replacement, and report completed, skipped, failed and pending checks. Never restore credentials or unrelated configuration.
+
+After prerequisite and source review, use standalone Windows PowerShell in the reviewed directory containing the three restoration scripts:
+
+```powershell
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Full
+```
+
+### 19.2 Existing machine
+
+> Read README.md Sections 14 and 15. Check for incoming Git revisions, local modifications and unfinished restores. Review and synchronize approved fast-forward updates only. Preserve machine-specific settings, coordinate approved restoration and verify destination hashes and runtime behavior. Skip unnecessary restoration only when the revision and active configuration are verified current.
+
+After repository synchronization and review, use:
+
+```powershell
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Restore
+```
+
+### 19.3 Check for updates
+
+> Compare the local repository commit with remote main and the last verified restoration evidence. Identify incoming changes, drift and unfinished restoration. Report the next action without replacing configuration, discarding changes or executing newly downloaded scripts.
+
+Use the Git inspection steps in Section 15.2 and the existing Audit mode for target prerequisites. Audit alone does not check remote updates.
+
+### 19.4 Interrupted restoration and recovery
+
+> Read Sections 4 and 15.5. Locate the actual interrupted run, inspect its plan, verification and rollback evidence, and preserve that evidence. Coordinate the documented recovery or rollback for the same account and run directory. Stop for conflicts or missing evidence; do not create duplicate restore transactions or restart the whole workflow unnecessarily.
+
+### 19.5 Universal GitHub Copilot restoration prompt (recommended)
+
+> Read README.md and determine the appropriate workflow for this machine: first-time restoration, existing repository update, update check or interrupted restoration. Identify the actual operating environment and use only supported scripts present in the reviewed revision. Verify prerequisites, source identity and approved scope. Preserve existing configuration and machine-specific settings. Follow all approval gates and never simulate approval responses. Continue safe authorized tasks in batches without repeatedly asking routine questions or rerunning successful checks. Stop on conflicts, failed validation, missing implementations or genuine authorization requirements. Report the selected and successfully restored revisions separately, completed/current/pending/skipped/failed steps, rollback evidence and remaining runtime checks. Do not claim unattended automation or successful restoration without evidence.
+
+### 19.6 Windows Task Scheduler integration
+
+Intended recurring workflow: check unfinished transactions, detect remote updates, compare with the last successfully restored revision, skip only verified current configurations, validate and preserve destination files, apply authorized changes, verify results and retain recovery evidence. Do not enable unattended restoration or automate interactive approval prompts until a supported coordinator and recovery controls pass operational acceptance. Existing scheduling guidance is not proof of deployment on this machine.
+
+### 19.7 Restoration validation and rollback
+
+Verify the repository revision, working tree, destination SHA-256 hashes, Windows profile, WSL user, extension scopes, Copilot customization discovery and applicable DevSecOps runtime fixtures. Preserve the actual restoration run directory, plan.json, verification.json and rollback.json. Follow Section 4 for rollback and Section 11 for runtime sign-off. Never restore credentials, private keys, sessions or authentication caches. Git synchronization alone is not restoration success.
+
+### 19.8 Unified restoration coordinator roadmap
+
+**Planned interfaces only. The Update-Copilot.ps1 coordinator is not implemented in the verified baseline. Do not execute these commands or schedule them until implemented and validated.**
+
+```powershell
+# New machine
+.\Update-Copilot.ps1 -Distro Ubuntu -Mode Plan
+# Existing machine
+.\Update-Copilot.ps1 -Distro Ubuntu -Mode Update
+# Check for updates
+.\Update-Copilot.ps1 -Distro Ubuntu -Mode Check
+# Interrupted restoration
+.\Update-Copilot.ps1 -Distro Ubuntu -Mode Recover
+```
+
+| Capability | Acceptance status |
+|---|---|
+| Existing Restore-Copilot.ps1 launcher | Available, interactive approval gates |
+| Copilot-assisted coordination | Instructions provided; runtime acceptance pending |
+| Unified update and recovery coordinator | Implementation pending |
+| Unattended scheduled restoration | Pending acceptance |
+| Second-machine runtime restoration | Pending acceptance |
+
+**Documentation changelog (17 December 2026):** Added scenario-specific and universal Copilot prompts, supported launcher guidance, recovery and scheduler boundaries, and clearly labeled planned coordinator interfaces. Existing historical documentation retained.
