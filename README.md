@@ -2542,3 +2542,43 @@ Verify the repository revision, working tree, destination SHA-256 hashes, Window
 | Second-machine runtime restoration | Pending acceptance |
 
 **Documentation changelog (17 December 2026):** Added scenario-specific and universal Copilot prompts, supported launcher guidance, recovery and scheduler boundaries, and clearly labeled planned coordinator interfaces. Existing historical documentation retained.
+
+### 19.9 Reusable GitHub Copilot restoration prompt
+
+**Updated: 17 December 2026**
+
+The repository provides a reusable workspace prompt:
+
+[restore-vscode.prompt.md](.github/prompts/restore-vscode.prompt.md)
+
+Open the repository in VS Code and select GitHub Copilot Agent
+mode. Where workspace prompt discovery is supported, invoke:
+
+    /restore-vscode
+
+Optional scenario-specific requests:
+
+| Scenario | Prompt |
+|---|---|
+| New machine | `/restore-vscode Restore this new machine.` |
+| Existing machine | `/restore-vscode Update my existing configuration.` |
+| Check for updates | `/restore-vscode Check for updates without applying changes.` |
+| Interrupted restoration | `/restore-vscode Recover my interrupted restoration.` |
+| Universal workflow | `/restore-vscode Determine the appropriate workflow and proceed.` |
+
+The reusable prompt references Section 19.5 and the applicable
+restoration procedures instead of duplicating their instructions.
+
+For an existing repository, review and synchronize approved
+incoming revisions before invoking the latest workspace prompt.
+
+If the slash command is not discovered, use this fallback:
+
+> Read README.md, follow Section 19.5, and determine the appropriate
+> restoration or update workflow for this machine.
+
+The prompt uses supported repository scripts and preserves their
+approval, verification and rollback requirements.
+
+Prompt-file availability does not establish runtime discovery,
+unattended restoration or successful cross-machine recovery.
