@@ -2352,3 +2352,119 @@ Personal workspace snapshot
 - Scope: owner-supplied personal workspace only
 - Publication authorized: no
 <!-- vscode_settings:backup:end -->
+
+
+---
+
+## 15. Automated Repository Synchronization and Restoration
+
+**Updated: 17 December 2026.** This guide supplements Sections 3, 4, 13 and 14. Earlier pinned commits are historical evidence, not necessarily the latest approved recovery revision. Git synchronization and active configuration restoration are separate operations.
+
+### 15.1 New clone (Windows PowerShell)
+
+Install prerequisites from Sections 2 and 13. Public HTTPS downloads need no GitHub write access or SSH key.
+
+```powershell
+Set-Location $HOME
+git clone --branch main --single-branch https://github.com/noknok79/vscode_settings.git
+if ($LASTEXITCODE -ne 0) { throw 'Clone failed' }
+Set-Location vscode_settings
+git rev-parse HEAD
+git fsck --full --no-reflogs
+if ($LASTEXITCODE -ne 0) { throw 'Integrity check failed' }
+```
+
+Review the selected commit, launcher and payload. Run the Gitleaks check in Section 3 against the selected checkout. Stop on failure. Continue to Section 15.3 after approval. A Windows-accessible clone keeps all three launcher files together. Alternatively, clone in WSL and use a Windows-accessible WSL share.
+
+### 15.2 Existing clone (WSL Ubuntu)
+
+Run from the existing repository root, using the intended account. Review `git remote -v` and confirm origin is the intended public repository.
+
+```bash
+git status --short
+git branch --show-current
+git remote -v
+git fetch origin main
+git log --oneline --left-right HEAD...origin/main
+git diff --stat HEAD..origin/main
+```
+
+Review the incoming commit and changes before running this guarded update:
+
+```bash
+(
+  set -eu
+  test "$(git branch --show-current)" = main
+  test -z "$(git status --porcelain)"
+  git merge --ff-only origin/main
+  test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+  git status --short
+)
+```
+
+Stop if the checkout is dirty, ahead, divergent or not on main. Do not force-reset or discard local changes. Review and scan the resulting checkout using Section 3, substituting the newly approved commit and its inventory rather than assuming historical counts. If Git is current but restoration has not completed, continue to Section 15.3.
+
+### 15.3 Assisted automated restoration (new and existing machines)
+
+From standalone Windows PowerShell, enter the reviewed Windows-accessible directory containing `Restore-Copilot.ps1`, `restore.sh` and `restore_files.py`.
+
+```powershell
+wsl.exe --list --verbose
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Audit
+```
+
+Replace Ubuntu with the actual distro. Close VS Code and Copilot CLI, pause Settings Sync as appropriate, preserve existing settings and review destination paths. For configuration-only restoration:
+
+```powershell
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Restore
+```
+
+For a first-time combined installation and restoration:
+
+```powershell
+.\Restore-Copilot.ps1 -Distro Ubuntu -Mode Full
+```
+
+Use Install mode only for separately approved dependencies. Follow the INSTALL, PREPARE and RESTORE prompts described in Section 4. The launcher prepares its own payload; confirm its selected source commit matches the approved revision before authorizing replacement. Review hooks, MCP commands, machine-specific settings, extension scopes and the generated plan. Do not automate the approval prompts. Install missing DevSecOps applications separately using Section 7.1.
+
+### 15.4 Recurring synchronization and unattended restoration design
+
+Recommended cadence: check for updates daily, validate drift weekly, review compatibility monthly and rehearse recovery quarterly. The intended recurring job must:
+
+1. Check unfinished transactions and acquire its shared execution lock.
+2. Verify repository identity, branch and clean working tree; fetch without executing downloaded scripts.
+3. Compare the remote commit with the last **successfully restored** commit.
+4. Skip only when restoration is complete and no recovery or relevant drift is pending.
+5. Review and validate the exact candidate revision; permit only approved fast-forward updates.
+6. Preserve destination files and rollback state before applying authorized replacements.
+7. Verify restored hashes and runtime acceptance, then record the restored commit.
+8. On failure retain evidence and resume or roll back before starting a new transaction.
+
+This is the intended scheduler contract, not an installed unattended restore service. The current launcher is interactive. Scheduled restoration and live recurring backup remain pending operational acceptance; no timer activation or unattended approval bypass is documented as supported.
+
+### 15.5 Verification and recovery
+
+Keep the actual run directory, plan.json, verification.json and rollback.json. Verify selected commit, destination hashes, Windows profile, WSL account, extensions, Copilot agents/hooks/instructions/prompts/skills, and relevant safe DevSecOps fixtures. Use Section 4 for rollback and Section 11 for runtime sign-off. Never restore tokens, private keys, sessions or authentication caches.
+
+## 16. Multi-machine operating model summary
+
+The primary machine is responsible for backup generation, cumulative dated README updates and guarded publication. Additional machines primarily clone, pull and restore. Anyone may read the public repository; only authorized accounts may push. Each publishing machine using SSH needs its own registered key and local authorization. Never distribute private keys, force-push routine changes or equate repository synchronization with configuration restoration.
+
+## 17. Automation implementation status
+
+| Capability | Status |
+|---|---|
+| Public clone / fast-forward update | Supported Git operations |
+| PowerShell and WSL restoration launcher | Available; interactive approvals |
+| Backup, README generation, restart recovery | Validated in isolation |
+| Isolated restore and rollback | Validated |
+| Live recurring backup and scheduler | Pending operational acceptance |
+| Automated GitHub publication | Pending operational acceptance |
+| Unattended cross-machine restoration | Not verified |
+| Full second-machine runtime recovery | Not verified |
+
+## 18. Documentation changelog
+
+### 17 December 2026
+
+Added new-clone and existing-clone synchronization procedures, assisted automated restoration, recurring update design, duplicate prevention, rollback guidance and the multi-machine operating model. Preserved all historical documentation and distinguished validated workflows from pending deployment.
